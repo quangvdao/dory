@@ -69,6 +69,21 @@ mod blake2b_transcript {
 }
 
 /// Prepared-point cache for BLS12-381.
+///
+/// Pairings can reuse prepared G1 and G2 points to skip affine conversion and
+/// pairing preprocessing. A lookup returns prepared points when the caller's
+/// points match a prefix of the cached points. Otherwise the pairing prepares
+/// the caller's points directly.
+///
+/// # Example
+///
+/// ```
+/// use dory_pcs::backends::arkworks::bls12_381::{init_cache, BLS12_381};
+/// use dory_pcs::setup::ProverSetup;
+///
+/// let setup = ProverSetup::<BLS12_381>::new(4);
+/// init_cache(&setup.g1_vec, &setup.g2_vec);
+/// ```
 #[cfg(feature = "prepared-cache")]
 pub mod ark_cache {
     include!("ark_cache.rs");

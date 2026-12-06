@@ -76,25 +76,70 @@ fn deserialize_point<T: CanonicalDeserialize + CanonicalSerialize + Default>(
     compress: ArkCompress,
     validate: ArkValidate,
 ) -> Result<T, ArkSerializationError> {
-    if !super::CHECK_POINT_ENCODING {
-        return T::deserialize_with_mode(reader, compress, validate);
-    }
+    let point = if super::CHECK_POINT_ENCODING {
+        // The decoded point no longer records coordinate aliases, so compare
+        // the bytes even when Arkworks defers group checks for a collection.
+        let size = T::default().serialized_size(compress);
+        let mut encoded = vec![0; size];
+        reader.read_exact(&mut encoded)?;
+        let point = T::deserialize_with_mode(&encoded[..], compress, ArkValidate::No)?;
+        let mut canonical = Vec::with_capacity(size);
+        point.serialize_with_mode(&mut canonical, compress)?;
+        if encoded != canonical {
+            return Err(ArkSerializationError::InvalidData);
+        }
+        point
+    } else {
+        T::deserialize_with_mode(reader, compress, ArkValidate::No)?
+    };
 
-    // BN254's uncompressed G2 point is the largest encoding (four 32-byte
-    // base-field elements). Check the original bytes even when subgroup checking is
-    // deferred, since the decoded point no longer records coordinate aliases.
-    let size = T::default().serialized_size(compress);
-    let mut encoded = [0; 128];
-    let mut canonical = [0; 128];
-    let encoded = &mut encoded[..size];
-    let canonical = &mut canonical[..size];
-    reader.read_exact(encoded)?;
-    let point = T::deserialize_with_mode(&*encoded, compress, validate)?;
-    point.serialize_with_mode(&mut *canonical, compress)?;
-    if encoded != canonical {
-        return Err(ArkSerializationError::InvalidData);
+    // Some arkworks decoders assume the point is on the curve when checking
+    // subgroup membership. Valid::check enforces both conditions.
+    if matches!(validate, ArkValidate::Yes) {
+        point.check()?;
     }
     Ok(point)
+}
+
+#[cfg(test)]
+mod point_decoder_tests {
+    use super::*;
+
+    #[derive(Default, CanonicalSerialize)]
+    struct UnvalidatedPoint(u8);
+
+    impl ArkValid for UnvalidatedPoint {
+        fn check(&self) -> Result<(), ArkSerializationError> {
+            Err(ArkSerializationError::InvalidData)
+        }
+    }
+
+    impl CanonicalDeserialize for UnvalidatedPoint {
+        fn deserialize_with_mode<R: Read>(
+            reader: R,
+            compress: ArkCompress,
+            validate: ArkValidate,
+        ) -> Result<Self, ArkSerializationError> {
+            // Model a decoder that parses the representation but does not
+            // perform the full group check, even when asked to validate.
+            <u8 as CanonicalDeserialize>::deserialize_with_mode(reader, compress, validate)
+                .map(Self)
+        }
+    }
+
+    #[test]
+    fn checked_decoder_runs_full_validation_after_parsing() {
+        for compress in [ArkCompress::Yes, ArkCompress::No] {
+            let bytes = &[0u8][..];
+            assert!(
+                deserialize_point::<UnvalidatedPoint>(bytes, compress, ArkValidate::No).is_ok()
+            );
+            assert!(matches!(
+                deserialize_point::<UnvalidatedPoint>(bytes, compress, ArkValidate::Yes),
+                Err(ArkSerializationError::InvalidData)
+            ));
+        }
+    }
 }
 
 macro_rules! impl_point_deserialize {
@@ -119,19 +164,18 @@ macro_rules! impl_point_deserialize {
             fn deserialize_with_mode<R: Read>(
                 reader: R,
                 compress: Compress,
-                _validate: Validate,
+                validate: Validate,
             ) -> Result<Self, SerializationError> {
                 let compress = match compress {
                     Compress::Yes => ArkCompress::Yes,
                     Compress::No => ArkCompress::No,
                 };
-                // Dory's point decoder has always checked subgroup membership.
-                <Self as CanonicalDeserialize>::deserialize_with_mode(
-                    reader,
-                    compress,
-                    ArkValidate::Yes,
-                )
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))
+                let validate = match validate {
+                    Validate::Yes => ArkValidate::Yes,
+                    Validate::No => ArkValidate::No,
+                };
+                <Self as CanonicalDeserialize>::deserialize_with_mode(reader, compress, validate)
+                    .map_err(|e| SerializationError::InvalidData(format!("{e}")))
             }
         }
     };

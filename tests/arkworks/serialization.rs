@@ -1,8 +1,11 @@
 //! Proof serialization round-trip tests
 
 use super::*;
-use crate::backend::{ArkDoryProof, ArkG2, ArkGT};
-use ark_serialize::{CanonicalDeserialize, CanonicalSerialize, SerializationError, Valid};
+use crate::backend::{ArkDoryProof, ArkG1, ArkG2, ArkGT};
+use ark_ec::CurveConfig;
+use ark_serialize::{
+    CanonicalDeserialize, CanonicalSerialize, Compress, SerializationError, Valid, Validate,
+};
 use dory_pcs::primitives::poly::Polynomial;
 use dory_pcs::{prove, verify, Transparent};
 
@@ -67,6 +70,38 @@ fn test_transparent_proof_roundtrip_uncompressed() {
     assert_eq!(proof, decoded);
 }
 
+const BOTH_ENCODINGS: &[Compress] = &[Compress::Yes, Compress::No];
+
+fn off_curve_g1() -> ArkG1 {
+    use crate::engine::{Fq, G1Affine};
+
+    let point = G1Affine::new_unchecked(Fq::default(), Fq::default());
+    assert!(!point.is_on_curve());
+    ArkG1(point.into())
+}
+
+fn off_curve_g2() -> ArkG2 {
+    use crate::engine::{Fq2, G2Affine};
+
+    let point = G2Affine::new_unchecked(Fq2::default(), Fq2::default());
+    assert!(!point.is_on_curve());
+    ArkG2(point.into())
+}
+
+fn out_of_subgroup_g1() -> Option<ArkG1> {
+    use crate::engine::{g1, Fq, G1Affine};
+
+    if g1::Config::COFACTOR == [1] {
+        return None;
+    }
+    let point = (0..64u64)
+        .filter_map(|x| G1Affine::get_point_from_x_unchecked(Fq::from(x), false))
+        .find(|point| !point.is_in_correct_subgroup_assuming_on_curve())
+        .expect("test fixture needs an on-curve G1 point outside the subgroup");
+    assert!(point.is_on_curve());
+    Some(ArkG1(point.into()))
+}
+
 fn out_of_subgroup_g2() -> ArkG2 {
     use crate::engine::{Fq2, G2Affine};
 
@@ -77,29 +112,114 @@ fn out_of_subgroup_g2() -> ArkG2 {
     ArkG2(point.into())
 }
 
-fn assert_collection_rejects(valid: &ArkDoryProof, invalid: ArkDoryProof) {
+fn assert_point_rejects<P>(point: P, compress: Compress)
+where
+    P: CanonicalSerialize
+        + CanonicalDeserialize
+        + dory_pcs::primitives::DorySerialize
+        + dory_pcs::primitives::DoryDeserialize,
+{
+    use dory_pcs::primitives::serialization::Compress as DoryCompress;
+    use dory_pcs::primitives::{DoryDeserialize, DorySerialize};
+
+    let mut point_bytes = Vec::new();
+    CanonicalSerialize::serialize_with_mode(&point, &mut point_bytes, compress).unwrap();
+    let decoded = match compress {
+        Compress::Yes => <P as CanonicalDeserialize>::deserialize_compressed(&point_bytes[..]),
+        Compress::No => <P as CanonicalDeserialize>::deserialize_uncompressed(&point_bytes[..]),
+    };
+    assert!(matches!(decoded, Err(SerializationError::InvalidData)));
+
+    let dory_decoded = match compress {
+        Compress::Yes => <P as DoryDeserialize>::deserialize_compressed(&point_bytes[..]),
+        Compress::No => <P as DoryDeserialize>::deserialize_uncompressed(&point_bytes[..]),
+    };
+    assert!(dory_decoded.is_err());
+
+    let mut batch_bytes = Vec::new();
+    let batch = vec![point];
+    CanonicalSerialize::serialize_with_mode(&batch, &mut batch_bytes, compress).unwrap();
+    assert!(matches!(
+        <Vec<P> as CanonicalDeserialize>::deserialize_with_mode(
+            &batch_bytes[..],
+            compress,
+            Validate::Yes,
+        ),
+        Err(SerializationError::InvalidData)
+    ));
+
+    let dory_compress = match compress {
+        Compress::Yes => DoryCompress::Yes,
+        Compress::No => DoryCompress::No,
+    };
+    batch_bytes.clear();
+    DorySerialize::serialize_with_mode(&batch, &mut batch_bytes, dory_compress).unwrap();
+    assert!(match dory_compress {
+        DoryCompress::Yes => <Vec<P> as DoryDeserialize>::deserialize_compressed(&batch_bytes[..]),
+        DoryCompress::No => <Vec<P> as DoryDeserialize>::deserialize_uncompressed(&batch_bytes[..]),
+    }
+    .is_err());
+}
+
+#[test]
+fn checked_uncompressed_point_decoders_reject_off_curve_g1_and_g2() {
+    assert_point_rejects(off_curve_g1(), Compress::No);
+    assert_point_rejects(off_curve_g2(), Compress::No);
+}
+
+#[test]
+fn checked_point_decoders_reject_points_outside_subgroup() {
+    let g2 = out_of_subgroup_g2();
+    for &compress in BOTH_ENCODINGS {
+        assert_point_rejects(g2, compress);
+    }
+    if let Some(g1) = out_of_subgroup_g1() {
+        for &compress in BOTH_ENCODINGS {
+            assert_point_rejects(g1, compress);
+        }
+    }
+}
+
+fn assert_proof_rejects(valid: &ArkDoryProof, invalid: ArkDoryProof, encodings: &[Compress]) {
     assert!(matches!(
         invalid.check(),
         Err(SerializationError::InvalidData)
     ));
-    let mut bytes = Vec::new();
-    vec![valid.clone(), invalid]
-        .serialize_compressed(&mut bytes)
-        .unwrap();
-    assert!(matches!(
-        Vec::<ArkDoryProof>::deserialize_compressed(&bytes[..]),
-        Err(SerializationError::InvalidData)
-    ));
+    let batch = vec![valid.clone(), invalid];
+    for &compress in encodings {
+        let mut bytes = Vec::new();
+        batch[1].serialize_with_mode(&mut bytes, compress).unwrap();
+        let proof = match compress {
+            Compress::Yes => ArkDoryProof::deserialize_compressed(&bytes[..]),
+            Compress::No => ArkDoryProof::deserialize_uncompressed(&bytes[..]),
+        };
+        assert!(matches!(proof, Err(SerializationError::InvalidData)));
+
+        bytes.clear();
+        batch.serialize_with_mode(&mut bytes, compress).unwrap();
+        assert!(matches!(
+            Vec::<ArkDoryProof>::deserialize_with_mode(&bytes[..], compress, Validate::Yes),
+            Err(SerializationError::InvalidData)
+        ));
+    }
 }
 
 fn assert_collection_roundtrip(proof: &ArkDoryProof) {
     let proofs = vec![proof.clone(), proof.clone()];
-    let mut bytes = Vec::new();
-    proofs.serialize_compressed(&mut bytes).unwrap();
-    assert_eq!(
-        Vec::<ArkDoryProof>::deserialize_compressed(&bytes[..]).unwrap(),
-        proofs
-    );
+    for &compress in BOTH_ENCODINGS {
+        let mut bytes = Vec::new();
+        proofs.serialize_with_mode(&mut bytes, compress).unwrap();
+        assert_eq!(
+            Vec::<ArkDoryProof>::deserialize_with_mode(&bytes[..], compress, Validate::Yes)
+                .unwrap(),
+            proofs
+        );
+    }
+}
+
+fn invalid_g1_inputs() -> impl Iterator<Item = (ArkG1, &'static [Compress])> {
+    std::iter::once((off_curve_g1(), &[Compress::No][..]))
+        .chain(out_of_subgroup_g1().map(|point| (point, BOTH_ENCODINGS)))
 }
 
 #[test]
@@ -114,19 +234,37 @@ fn checked_proof_collection_validates_transparent_messages() {
 
     let mut invalid = proof.clone();
     invalid.vmv_message.c = invalid_gt;
-    assert_collection_rejects(&proof, invalid);
+    assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
 
     let mut invalid = proof.clone();
     invalid.first_messages[0].e2_beta = invalid_g2;
-    assert_collection_rejects(&proof, invalid);
+    assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
 
     let mut invalid = proof.clone();
     invalid.second_messages[0].e2_plus = invalid_g2;
-    assert_collection_rejects(&proof, invalid);
+    assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
 
     let mut invalid = proof.clone();
     invalid.final_message.as_mut().unwrap().e2 = invalid_g2;
-    assert_collection_rejects(&proof, invalid);
+    assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
+
+    let mut invalid = proof.clone();
+    invalid.first_messages[0].e2_beta = off_curve_g2();
+    assert_proof_rejects(&proof, invalid, &[Compress::No]);
+
+    for (point, encodings) in invalid_g1_inputs() {
+        let mut invalid = proof.clone();
+        invalid.vmv_message.e1 = point;
+        assert_proof_rejects(&proof, invalid, encodings);
+
+        let mut invalid = proof.clone();
+        invalid.first_messages[0].e1_beta = point;
+        assert_proof_rejects(&proof, invalid, encodings);
+
+        let mut invalid = proof.clone();
+        invalid.final_message.as_mut().unwrap().e1 = point;
+        assert_proof_rejects(&proof, invalid, encodings);
+    }
 }
 
 #[test]
@@ -271,19 +409,25 @@ mod zk_roundtrip {
 
         let mut invalid = proof.clone();
         invalid.e2 = Some(invalid_g2);
-        assert_collection_rejects(&proof, invalid);
+        assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
 
         let mut invalid = proof.clone();
         invalid.sigma1_proof.as_mut().unwrap().a1 = invalid_g2;
-        assert_collection_rejects(&proof, invalid);
+        assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
 
         let mut invalid = proof.clone();
         invalid.sigma2_proof.as_mut().unwrap().a = invalid_gt;
-        assert_collection_rejects(&proof, invalid);
+        assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
 
         let mut invalid = proof.clone();
         invalid.scalar_product_proof.as_mut().unwrap().p1 = invalid_gt;
-        assert_collection_rejects(&proof, invalid);
+        assert_proof_rejects(&proof, invalid, BOTH_ENCODINGS);
+
+        for (point, encodings) in invalid_g1_inputs() {
+            let mut invalid = proof.clone();
+            invalid.y_com = Some(point);
+            assert_proof_rejects(&proof, invalid, encodings);
+        }
     }
 
     #[test]

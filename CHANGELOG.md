@@ -18,10 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Checked arkworks proof collection decoding now validates subgroup membership
-  throughout each proof, including nested zero-knowledge messages, on BN254 and
-  BLS12-381. The proof decoder also bounds the round count before allocating
-  memory for round messages.
+- On BN254 and BLS12-381, checked arkworks decoding validates that G1 and G2
+  points lie on the curve and belong to the prime-order subgroup. This applies
+  to compressed and uncompressed points in standalone values, proofs, and
+  collections, including points in nested zero-knowledge messages. Checked
+  proof decoding also validates target-group membership, and the proof decoder
+  bounds the round count before allocating memory for round messages.
 - Checked BN254 point decoding rejects nonzero coordinates on points at infinity
   and incorrect sign flags on uncompressed finite points. The encoder emits
   the same bytes as before.

@@ -228,6 +228,11 @@ fn invalidate_setup_cache(curve_name: &str) {
 
 /// Get the full path to the setup file for a curve and size
 ///
+/// BLS12-381 uses `dory_bls12_381_{max_log_n}.urs`. BN254 and all other curve
+/// types share the legacy `dory_{max_log_n}.urs` path for the same size. Writing
+/// an untagged setup to disk also invalidates the BN254 prepared-point cache
+/// when it is enabled.
+///
 /// Determines the appropriate storage directory based on the OS:
 /// - Linux: `~/.cache/dory/`
 /// - macOS: `~/Library/Caches/dory/`
