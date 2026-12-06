@@ -6,7 +6,8 @@
 //! identity points (batch normalization skips their zero z-coordinates),
 //! zero scalars, and empty inputs.
 
-use dory_pcs::backends::arkworks::{ArkFr, ArkG1, ArkG2, ArkGT, G1Routines, G2Routines, BN254};
+use crate::backend::{ArkFr, ArkG1, ArkG2, ArkGT, G1Routines, G2Routines};
+use crate::Curve;
 use dory_pcs::primitives::arithmetic::{DoryRoutines, Field, Group, PairingCurve};
 
 fn naive_msm<G: Group>(bases: &[G], scalars: &[G::Scalar]) -> G {
@@ -86,12 +87,12 @@ fn gt_msm_matches_naive() {
         scalars[len / 3] = ArkFr::zero();
         scalars[len - 1] = -ArkFr::one();
         assert_eq!(
-            BN254::gt_msm(&bases, &scalars),
+            Curve::gt_msm(&bases, &scalars),
             naive_msm(&bases, &scalars),
             "len {len}"
         );
     }
-    assert_eq!(BN254::gt_msm(&[], &[]), ArkGT::identity());
+    assert_eq!(Curve::gt_msm(&[], &[]), ArkGT::identity());
 }
 
 #[test]

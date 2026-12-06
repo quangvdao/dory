@@ -1,7 +1,7 @@
 //! Homomorphic combination tests for Dory commitments
 
 use super::*;
-use dory_pcs::backends::arkworks::ArkG1;
+use crate::backend::ArkG1;
 use dory_pcs::primitives::arithmetic::{Field, Group};
 use dory_pcs::primitives::poly::Polynomial;
 use dory_pcs::{prove, setup, verify, Transparent};
@@ -9,7 +9,7 @@ use dory_pcs::{prove, setup, verify, Transparent};
 #[test]
 fn test_homomorphic_combination_e2e() {
     let max_log_n = 10;
-    let (prover_setup, verifier_setup) = setup::<BN254>(max_log_n);
+    let (prover_setup, verifier_setup) = setup::<Curve>(max_log_n);
 
     let nu = 4;
     let sigma = 4;
@@ -21,7 +21,7 @@ fn test_homomorphic_combination_e2e() {
     let commitments: Vec<_> = polys
         .iter()
         .map(|poly| {
-            poly.commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+            poly.commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
                 .unwrap()
         })
         .collect();
@@ -86,7 +86,7 @@ fn test_homomorphic_combination_e2e() {
 
     // Create evaluation proof using combined commitment
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &combined_poly,
         &point,
         combined_tier1,
@@ -99,7 +99,7 @@ fn test_homomorphic_combination_e2e() {
     .unwrap();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         combined_tier2,
         evaluation,
         &point,
@@ -116,7 +116,7 @@ fn test_homomorphic_combination_e2e() {
 
 #[test]
 fn test_homomorphic_combination_small() {
-    let (prover_setup, verifier_setup) = setup::<BN254>(6);
+    let (prover_setup, verifier_setup) = setup::<Curve>(6);
 
     let nu = 2;
     let sigma = 2;
@@ -128,7 +128,7 @@ fn test_homomorphic_combination_small() {
     let commitments: Vec<_> = polys
         .iter()
         .map(|poly| {
-            poly.commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+            poly.commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
                 .unwrap()
         })
         .collect();
@@ -176,7 +176,7 @@ fn test_homomorphic_combination_small() {
     let evaluation = combined_poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &combined_poly,
         &point,
         combined_tier1,
@@ -189,7 +189,7 @@ fn test_homomorphic_combination_small() {
     .unwrap();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         combined_tier2,
         evaluation,
         &point,

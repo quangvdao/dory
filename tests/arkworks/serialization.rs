@@ -1,25 +1,21 @@
 //! Proof serialization round-trip tests
 
 use super::*;
+use crate::backend::ArkDoryProof;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
-use dory_pcs::backends::arkworks::ArkDoryProof;
 use dory_pcs::primitives::poly::Polynomial;
 use dory_pcs::{prove, verify, Transparent};
 
-fn make_transparent_proof() -> (
-    ArkDoryProof,
-    dory_pcs::backends::arkworks::ArkGT,
-    Vec<ArkFr>,
-) {
+fn make_transparent_proof() -> (ArkDoryProof, crate::backend::ArkGT, Vec<ArkFr>) {
     let (setup, verifier_setup) = test_setup_pair(4);
 
     let poly = random_polynomial(16);
     let point = random_point(4);
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup)
         .unwrap();
     let mut transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -34,7 +30,7 @@ fn make_transparent_proof() -> (
     // Sanity: verify before serialization
     let eval = poly.evaluate(&point);
     let mut vt = fresh_transcript();
-    verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         eval,
         &point,
@@ -78,11 +74,11 @@ fn test_transparent_proof_roundtrip_verifies() {
     let poly = random_polynomial(16);
     let point = random_point(4);
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup)
         .unwrap();
 
     let mut transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -102,7 +98,7 @@ fn test_transparent_proof_roundtrip_verifies() {
     // Verify the deserialized proof
     let eval = poly.evaluate(&point);
     let mut vt = fresh_transcript();
-    verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         eval,
         &point,
@@ -118,21 +114,17 @@ mod zk_roundtrip {
     use super::*;
     use dory_pcs::{prove, verify, ZK};
 
-    fn make_zk_proof() -> (
-        ArkDoryProof,
-        dory_pcs::backends::arkworks::ArkGT,
-        Vec<ArkFr>,
-    ) {
+    fn make_zk_proof() -> (ArkDoryProof, crate::backend::ArkGT, Vec<ArkFr>) {
         let (setup, verifier_setup) = test_setup_pair(4);
 
         let poly = random_polynomial(16);
         let point = random_point(4);
         let (tier_2, tier_1, commit_blind) = poly
-            .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup)
+            .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup)
             .unwrap();
 
         let mut transcript = fresh_transcript();
-        let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+        let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
             &poly,
             &point,
             tier_1,
@@ -153,7 +145,7 @@ mod zk_roundtrip {
 
         let eval = poly.evaluate(&point);
         let mut vt = fresh_transcript();
-        verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+        verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
             tier_2,
             eval,
             &point,
@@ -185,11 +177,11 @@ mod zk_roundtrip {
         let poly = random_polynomial(16);
         let point = random_point(4);
         let (tier_2, tier_1, commit_blind) = poly
-            .commit::<BN254, Transparent, TestG1Routines>(2, 2, &setup)
+            .commit::<Curve, Transparent, TestG1Routines>(2, 2, &setup)
             .unwrap();
 
         let mut transcript = fresh_transcript();
-        let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, ZK>(
+        let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, ZK>(
             &poly,
             &point,
             tier_1,
@@ -207,7 +199,7 @@ mod zk_roundtrip {
 
         let eval = poly.evaluate(&point);
         let mut vt = fresh_transcript();
-        verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+        verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
             tier_2,
             eval,
             &point,

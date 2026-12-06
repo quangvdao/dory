@@ -1,8 +1,9 @@
-//! Manual implementations of Dory serialization traits for arkworks wrapper types
-use crate::backends::arkworks::{ArkFr, ArkG1, ArkG2, ArkGT};
+// Manual implementations of Dory serialization traits for arkworks wrapper types
+
+use super::Engine;
+use super::{ArkFr, ArkG1, ArkG2, ArkGT};
 use crate::primitives::serialization::{Compress, SerializationError, Valid, Validate};
 use crate::primitives::{DoryDeserialize, DorySerialize};
-use ark_bn254::Bn254;
 use ark_ec::pairing::PairingOutput;
 use ark_serialize::{
     CanonicalDeserialize, CanonicalSerialize, Compress as ArkCompress,
@@ -10,7 +11,7 @@ use ark_serialize::{
 };
 use std::io::{Read, Write};
 
-use super::BN254;
+use super::Curve;
 use crate::messages::{FirstReduceMessage, SecondReduceMessage, VMVMessage};
 use crate::setup::{ProverSetup, VerifierSetup};
 
@@ -55,9 +56,9 @@ impl DoryDeserialize for ArkFr {
         validate: Validate,
     ) -> Result<Self, SerializationError> {
         let inner = match compress {
-            Compress::Yes => ark_bn254::Fr::deserialize_compressed(reader)
+            Compress::Yes => super::engine::Fr::deserialize_compressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => ark_bn254::Fr::deserialize_uncompressed(reader)
+            Compress::No => super::engine::Fr::deserialize_uncompressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
         };
 
@@ -112,9 +113,9 @@ impl DoryDeserialize for ArkG1 {
         validate: Validate,
     ) -> Result<Self, SerializationError> {
         let inner = match compress {
-            Compress::Yes => ark_bn254::G1Projective::deserialize_compressed(reader)
+            Compress::Yes => super::engine::G1Projective::deserialize_compressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => ark_bn254::G1Projective::deserialize_uncompressed(reader)
+            Compress::No => super::engine::G1Projective::deserialize_uncompressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
         };
 
@@ -169,9 +170,9 @@ impl DoryDeserialize for ArkG2 {
         validate: Validate,
     ) -> Result<Self, SerializationError> {
         let inner = match compress {
-            Compress::Yes => ark_bn254::G2Projective::deserialize_compressed(reader)
+            Compress::Yes => super::engine::G2Projective::deserialize_compressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => ark_bn254::G2Projective::deserialize_uncompressed(reader)
+            Compress::No => super::engine::G2Projective::deserialize_uncompressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
         };
 
@@ -226,9 +227,9 @@ impl DoryDeserialize for ArkGT {
         validate: Validate,
     ) -> Result<Self, SerializationError> {
         let inner = match compress {
-            Compress::Yes => PairingOutput::<Bn254>::deserialize_compressed(reader)
+            Compress::Yes => PairingOutput::<Engine>::deserialize_compressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => PairingOutput::<Bn254>::deserialize_uncompressed(reader)
+            Compress::No => PairingOutput::<Engine>::deserialize_uncompressed(reader)
                 .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
         };
 
@@ -574,7 +575,7 @@ impl CanonicalDeserialize for ArkworksProverSetup {
         };
 
         let setup =
-            ProverSetup::<BN254>::deserialize_with_mode(&mut reader, dory_compress, dory_validate)
+            ProverSetup::<Curve>::deserialize_with_mode(&mut reader, dory_compress, dory_validate)
                 .map_err(|_| ArkSerializationError::InvalidData)?;
 
         Ok(Self(setup))
@@ -627,7 +628,7 @@ impl CanonicalDeserialize for ArkworksVerifierSetup {
             ArkValidate::No => Validate::No,
         };
 
-        let setup = VerifierSetup::<BN254>::deserialize_with_mode(
+        let setup = VerifierSetup::<Curve>::deserialize_with_mode(
             &mut reader,
             dory_compress,
             dory_validate,

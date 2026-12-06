@@ -1,10 +1,10 @@
 //! Comprehensive soundness tests for Dory PCS
 
 use super::*;
-use ark_bn254::{Fq12, Fr, G1Projective, G2Projective};
+use crate::backend::{ArkFr, ArkG1, ArkG2, ArkGT};
+use crate::engine::{Fq12, Fr, G1Projective, G2Projective};
 use ark_ec::pairing::PairingOutput;
 use ark_ff::UniformRand;
-use dory_pcs::backends::arkworks::{ArkFr, ArkG1, ArkG2, ArkGT};
 use dory_pcs::primitives::poly::Polynomial;
 use dory_pcs::{prove, verify, Transparent};
 use std::mem::swap;
@@ -15,8 +15,8 @@ fn create_valid_proof_components(
     nu: usize,
     sigma: usize,
 ) -> (
-    ProverSetup<BN254>,
-    VerifierSetup<BN254>,
+    ProverSetup<Curve>,
+    VerifierSetup<Curve>,
     ArkworksPolynomial,
     Vec<ArkFr>,
     ArkGT,
@@ -29,10 +29,10 @@ fn create_valid_proof_components(
     let point = random_point(nu + sigma);
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -64,7 +64,7 @@ fn test_soundness_tamper_vmv_c() {
     proof.vmv_message.c = ArkGT(PairingOutput(Fq12::rand(&mut rand::thread_rng())));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -84,7 +84,7 @@ fn test_soundness_tamper_vmv_d2() {
     proof.vmv_message.d2 = ArkGT(PairingOutput(Fq12::rand(&mut rand::thread_rng())));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -104,7 +104,7 @@ fn test_soundness_tamper_vmv_e1() {
     proof.vmv_message.e1 = ArkG1(G1Projective::rand(&mut rand::thread_rng()));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -126,7 +126,7 @@ fn test_soundness_tamper_d1_left() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -149,7 +149,7 @@ fn test_soundness_tamper_d1_right() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -171,7 +171,7 @@ fn test_soundness_tamper_d2_left() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -194,7 +194,7 @@ fn test_soundness_tamper_d2_right() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -216,7 +216,7 @@ fn test_soundness_tamper_e1_beta() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -238,7 +238,7 @@ fn test_soundness_tamper_e2_beta() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -260,7 +260,7 @@ fn test_soundness_tamper_c_plus() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -283,7 +283,7 @@ fn test_soundness_tamper_c_minus() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -305,7 +305,7 @@ fn test_soundness_tamper_e1_plus() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -327,7 +327,7 @@ fn test_soundness_tamper_e1_minus() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -349,7 +349,7 @@ fn test_soundness_tamper_e2_plus() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -371,7 +371,7 @@ fn test_soundness_tamper_e2_minus() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -392,7 +392,7 @@ fn test_soundness_missing_final_message() {
     proof.final_message = None;
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -420,7 +420,7 @@ fn test_soundness_nu_exceeds_sigma_rejected() {
     proof.sigma = 1;
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -457,7 +457,7 @@ fn test_soundness_transparent_proof_with_stray_sigma1() {
     });
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -496,7 +496,7 @@ fn test_soundness_transparent_proof_with_stray_scalar_product_proof() {
     });
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -519,7 +519,7 @@ fn test_soundness_tamper_final_e1() {
     proof.final_message.as_mut().unwrap().e1 = ArkG1(G1Projective::rand(&mut rand::thread_rng()));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -539,7 +539,7 @@ fn test_soundness_tamper_final_e2() {
     proof.final_message.as_mut().unwrap().e2 = ArkG2(G2Projective::rand(&mut rand::thread_rng()));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -560,7 +560,7 @@ fn test_soundness_tamper_both_final_elements() {
     proof.final_message.as_mut().unwrap().e2 = ArkG2(G2Projective::rand(&mut rand::thread_rng()));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -586,7 +586,7 @@ fn test_soundness_swap_d1_values() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -609,7 +609,7 @@ fn test_soundness_swap_c_values() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -635,7 +635,7 @@ fn test_soundness_scale_d1_values() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -658,7 +658,7 @@ fn test_soundness_multi_round_tampering() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -682,7 +682,7 @@ fn test_soundness_last_round_tampering() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -704,7 +704,7 @@ fn test_soundness_identity_elements() {
     proof.final_message.as_mut().unwrap().e2 = ArkG2::identity();
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,
@@ -724,7 +724,7 @@ fn test_soundness_wrong_evaluation() {
     let wrong_evaluation = ArkFr(Fr::rand(&mut rand::thread_rng()));
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         wrong_evaluation,
         &point,
@@ -747,7 +747,7 @@ fn test_soundness_mixed_proofs() {
     }
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment2,
         evaluation2,
         &point2,
@@ -765,7 +765,7 @@ fn test_soundness_different_transcript() {
         create_valid_proof_components(256, 4, 4);
 
     let mut verifier_transcript = Blake2bTranscript::new(b"different-domain");
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment,
         evaluation,
         &point,

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The `bls12-381` feature adds BLS12-381 to the arkworks backend, including
+  parallel pairings and prepared-point caching. BLS12-381 uses its own prepared
+  cache and writes setup files at `dory_bls12_381_{max_log_n}.urs`.
+- The `bn254` feature selects BN254 directly. The existing `arkworks` and
+  `backends` features still enable BN254. Use `prepared-cache` to enable
+  caching for the selected curves.
+
 ## [0.5.0] - 2026-11-02
 
 ### Fixed

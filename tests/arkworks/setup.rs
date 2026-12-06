@@ -59,7 +59,7 @@ fn test_setup_consistency() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_setup_disk_persistence() {
-    use dory_pcs::backends::arkworks::BN254;
+    use crate::Curve;
     use dory_pcs::setup::{load_setup, save_setup};
 
     let max_log_n = 10;
@@ -67,9 +67,9 @@ fn test_setup_disk_persistence() {
     let prover = test_setup(max_log_n);
     let verifier = prover.to_verifier_setup();
 
-    save_setup::<BN254>(&prover, &verifier, max_log_n);
+    save_setup::<Curve>(&prover, &verifier, max_log_n);
 
-    let loaded = load_setup::<BN254>(max_log_n);
+    let loaded = load_setup::<Curve>(max_log_n);
     assert!(loaded.is_ok(), "Failed to load setup from disk");
 
     let (loaded_prover, loaded_verifier) = loaded.unwrap();
@@ -91,14 +91,14 @@ fn test_setup_disk_persistence() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_setup_function_uses_disk() {
-    use dory_pcs::backends::arkworks::BN254;
+    use crate::Curve;
     use dory_pcs::{generate_urs, setup};
 
     let max_log_n = 11;
 
-    let (prover1, verifier1) = generate_urs::<BN254>(max_log_n);
+    let (prover1, verifier1) = generate_urs::<Curve>(max_log_n);
 
-    let (prover2, verifier2) = setup::<BN254>(max_log_n);
+    let (prover2, verifier2) = setup::<Curve>(max_log_n);
 
     assert_eq!(prover1.g1_vec[0], prover2.g1_vec[0]);
     assert_eq!(prover1.g2_vec[0], prover2.g2_vec[0]);
@@ -107,8 +107,8 @@ fn test_setup_function_uses_disk() {
 
 #[test]
 fn test_arkworks_setup_canonical_serialization() {
+    use crate::backend::{ArkworksProverSetup, ArkworksVerifierSetup};
     use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
-    use dory_pcs::backends::arkworks::{ArkworksProverSetup, ArkworksVerifierSetup};
 
     let max_log_n = 6;
 
@@ -145,8 +145,9 @@ fn test_arkworks_setup_canonical_serialization() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_arkworks_setup_new_from_urs() {
-    use dory_pcs::backends::arkworks::ArkworksProverSetup;
-    use dory_pcs::{backends::arkworks::BN254, generate_urs};
+    use crate::backend::ArkworksProverSetup;
+    use crate::Curve;
+    use dory_pcs::generate_urs;
 
     let max_log_n = 14;
 
@@ -189,7 +190,7 @@ fn test_arkworks_setup_new_from_urs() {
         let _ = std::fs::remove_file(&cache_file);
     }
 
-    let (prover1, _) = generate_urs::<BN254>(max_log_n);
+    let (prover1, _) = generate_urs::<Curve>(max_log_n);
 
     let prover2 = ArkworksProverSetup::new_from_urs(max_log_n);
 

@@ -1,9 +1,5 @@
-#![allow(missing_docs)]
-#![allow(clippy::missing_errors_doc)]
-#![allow(clippy::missing_panics_doc)]
-
+use super::engine::Fr;
 use crate::primitives::arithmetic::Field;
-use ark_bn254::Fr;
 use ark_ff::{Field as ArkField, UniformRand, Zero as ArkZero};
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::ops::{Add, Mul, Neg, Sub};

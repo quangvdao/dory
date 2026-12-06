@@ -16,11 +16,11 @@ fn test_evaluation_proof_small() {
     let sigma = 2;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let result = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let result = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -36,7 +36,7 @@ fn test_evaluation_proof_small() {
     let evaluation = poly.evaluate(&point);
 
     let mut verifier_transcript = fresh_transcript();
-    let verify_result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let verify_result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -60,11 +60,11 @@ fn test_evaluation_proof_with_precomputed_commitment() {
     let sigma = 2;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let result = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let result = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -80,7 +80,7 @@ fn test_evaluation_proof_with_precomputed_commitment() {
     let evaluation = poly.evaluate(&point);
 
     let mut verifier_transcript = fresh_transcript();
-    let verify_result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let verify_result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -107,11 +107,11 @@ fn test_evaluation_proof_constant_polynomial() {
     assert_eq!(expected_eval, ArkFr::from_u64(7));
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -127,7 +127,7 @@ fn test_evaluation_proof_constant_polynomial() {
     assert_eq!(evaluation, ArkFr::from_u64(7));
 
     let mut verifier_transcript = fresh_transcript();
-    let verify_result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let verify_result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -151,11 +151,11 @@ fn test_evaluation_proof_wrong_evaluation_fails() {
     let sigma = 2;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -171,7 +171,7 @@ fn test_evaluation_proof_wrong_evaluation_fails() {
     let wrong_evaluation = evaluation + ArkFr::one();
 
     let mut verifier_transcript = fresh_transcript();
-    let verify_result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let verify_result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         wrong_evaluation,
         &point,
@@ -193,11 +193,11 @@ fn test_evaluation_proof_different_sizes() {
         let point = random_point(2);
 
         let (tier_2, tier_1, commit_blind) = poly
-            .commit::<BN254, Transparent, TestG1Routines>(1, 1, &setup)
+            .commit::<Curve, Transparent, TestG1Routines>(1, 1, &setup)
             .unwrap();
 
         let mut prover_transcript = fresh_transcript();
-        let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+        let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
             &poly,
             &point,
             tier_1,
@@ -211,7 +211,7 @@ fn test_evaluation_proof_different_sizes() {
         let evaluation = poly.evaluate(&point);
 
         let mut verifier_transcript = fresh_transcript();
-        let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+        let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
             tier_2,
             evaluation,
             &point,
@@ -230,11 +230,11 @@ fn test_evaluation_proof_different_sizes() {
         let point = random_point(6);
 
         let (tier_2, tier_1, commit_blind) = poly
-            .commit::<BN254, Transparent, TestG1Routines>(3, 3, &setup)
+            .commit::<Curve, Transparent, TestG1Routines>(3, 3, &setup)
             .unwrap();
 
         let mut prover_transcript = fresh_transcript();
-        let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+        let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
             &poly,
             &point,
             tier_1,
@@ -248,7 +248,7 @@ fn test_evaluation_proof_different_sizes() {
         let evaluation = poly.evaluate(&point);
 
         let mut verifier_transcript = fresh_transcript();
-        let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+        let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
             tier_2,
             evaluation,
             &point,
@@ -270,14 +270,14 @@ fn test_multiple_evaluations_same_commitment() {
     let sigma = 2;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &setup)
         .unwrap();
 
     for _ in 0..3 {
         let point = random_point(4);
 
         let mut prover_transcript = fresh_transcript();
-        let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+        let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
             &poly,
             &point,
             tier_1.clone(),
@@ -292,7 +292,7 @@ fn test_multiple_evaluations_same_commitment() {
         let evaluation = poly.evaluate(&point);
 
         let mut verifier_transcript = fresh_transcript();
-        let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+        let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
             tier_2,
             evaluation,
             &point,

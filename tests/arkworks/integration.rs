@@ -9,21 +9,21 @@ use dory_pcs::{prove, setup, verify, Transparent};
 fn test_full_workflow() {
     let max_log_n = 10;
 
-    let (prover_setup, verifier_setup) = setup::<BN254>(max_log_n);
+    let (prover_setup, verifier_setup) = setup::<Curve>(max_log_n);
 
     let poly = random_polynomial(256);
     let nu = 4;
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     let point = random_point(8);
     let expected_evaluation = poly.evaluate(&point);
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -38,7 +38,7 @@ fn test_full_workflow() {
     assert_eq!(evaluation, expected_evaluation);
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -54,7 +54,7 @@ fn test_full_workflow() {
 fn test_workflow_without_precommitment() {
     let max_log_n = 10;
 
-    let (prover_setup, verifier_setup) = setup::<BN254>(max_log_n);
+    let (prover_setup, verifier_setup) = setup::<Curve>(max_log_n);
 
     let poly = random_polynomial(256);
     let point = random_point(8);
@@ -62,11 +62,11 @@ fn test_workflow_without_precommitment() {
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -80,7 +80,7 @@ fn test_workflow_without_precommitment() {
     let evaluation = poly.evaluate(&point);
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -94,21 +94,21 @@ fn test_workflow_without_precommitment() {
 
 #[test]
 fn test_batched_proofs() {
-    let (prover_setup, verifier_setup) = setup::<BN254>(10);
+    let (prover_setup, verifier_setup) = setup::<Curve>(10);
 
     let poly = random_polynomial(256);
     let nu = 4;
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     for i in 0..5 {
         let point = random_point(8);
 
         let mut prover_transcript = Blake2bTranscript::new(format!("test-{i}").as_bytes());
-        let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+        let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
             &poly,
             &point,
             tier_1.clone(),
@@ -122,7 +122,7 @@ fn test_batched_proofs() {
         let evaluation = poly.evaluate(&point);
 
         let mut verifier_transcript = Blake2bTranscript::new(format!("test-{i}").as_bytes());
-        let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+        let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
             tier_2,
             evaluation,
             &point,
@@ -137,7 +137,7 @@ fn test_batched_proofs() {
 
 #[test]
 fn test_linear_polynomial() {
-    let (prover_setup, verifier_setup) = setup::<BN254>(10);
+    let (prover_setup, verifier_setup) = setup::<Curve>(10);
 
     let coefficients: Vec<ArkFr> = (0..256).map(|i| ArkFr::from_u64(i as u64)).collect();
     let poly = ArkworksPolynomial::new(coefficients);
@@ -157,11 +157,11 @@ fn test_linear_polynomial() {
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -178,7 +178,7 @@ fn test_linear_polynomial() {
     assert_eq!(evaluation, expected_eval);
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -192,7 +192,7 @@ fn test_linear_polynomial() {
 
 #[test]
 fn test_zero_polynomial() {
-    let (prover_setup, verifier_setup) = setup::<BN254>(10);
+    let (prover_setup, verifier_setup) = setup::<Curve>(10);
 
     let poly = constant_polynomial(0, 8);
     let point = random_point(8);
@@ -201,11 +201,11 @@ fn test_zero_polynomial() {
     let sigma = 4;
 
     let (tier_2, tier_1, commit_blind) = poly
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly,
         &point,
         tier_1,
@@ -221,7 +221,7 @@ fn test_zero_polynomial() {
     assert_eq!(evaluation, ArkFr::zero());
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         tier_2,
         evaluation,
         &point,
@@ -235,7 +235,7 @@ fn test_zero_polynomial() {
 
 #[test]
 fn test_soundness_wrong_commitment() {
-    let (prover_setup, verifier_setup) = setup::<BN254>(10);
+    let (prover_setup, verifier_setup) = setup::<Curve>(10);
 
     let poly1 = random_polynomial(256);
     let poly2 = random_polynomial(256);
@@ -245,15 +245,15 @@ fn test_soundness_wrong_commitment() {
     let sigma = 4;
 
     let (commitment1, _, _commit_blind) = poly1
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     let (_, tier_1_poly2, commit_blind) = poly2
-        .commit::<BN254, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
+        .commit::<Curve, Transparent, TestG1Routines>(nu, sigma, &prover_setup)
         .unwrap();
 
     let mut prover_transcript = fresh_transcript();
-    let (proof, _) = prove::<_, BN254, TestG1Routines, TestG2Routines, _, _, Transparent>(
+    let (proof, _) = prove::<_, Curve, TestG1Routines, TestG2Routines, _, _, Transparent>(
         &poly2,
         &point,
         tier_1_poly2,
@@ -267,7 +267,7 @@ fn test_soundness_wrong_commitment() {
     let evaluation = poly2.evaluate(&point);
 
     let mut verifier_transcript = fresh_transcript();
-    let result = verify::<_, BN254, TestG1Routines, TestG2Routines, _>(
+    let result = verify::<_, Curve, TestG1Routines, TestG2Routines, _>(
         commitment1,
         evaluation,
         &point,
