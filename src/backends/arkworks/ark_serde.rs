@@ -12,7 +12,6 @@ use ark_serialize::{
 use std::io::{Read, Write};
 
 use super::Curve;
-use crate::messages::{FirstReduceMessage, SecondReduceMessage, VMVMessage};
 use crate::setup::{ProverSetup, VerifierSetup};
 
 impl Valid for ArkFr {
@@ -72,6 +71,75 @@ impl DoryDeserialize for ArkFr {
     }
 }
 
+fn deserialize_point<T: CanonicalDeserialize + CanonicalSerialize + Default>(
+    mut reader: impl Read,
+    compress: ArkCompress,
+    validate: ArkValidate,
+) -> Result<T, ArkSerializationError> {
+    if !super::CHECK_POINT_ENCODING {
+        return T::deserialize_with_mode(reader, compress, validate);
+    }
+
+    // BN254's uncompressed G2 point is the largest encoding (four 32-byte
+    // base-field elements). Check the original bytes even when subgroup checking is
+    // deferred, since the decoded point no longer records coordinate aliases.
+    let size = T::default().serialized_size(compress);
+    let mut encoded = [0; 128];
+    let mut canonical = [0; 128];
+    let encoded = &mut encoded[..size];
+    let canonical = &mut canonical[..size];
+    reader.read_exact(encoded)?;
+    let point = T::deserialize_with_mode(&*encoded, compress, validate)?;
+    point.serialize_with_mode(&mut *canonical, compress)?;
+    if encoded != canonical {
+        return Err(ArkSerializationError::InvalidData);
+    }
+    Ok(point)
+}
+
+macro_rules! impl_point_deserialize {
+    ($point:ident) => {
+        impl ArkValid for $point {
+            fn check(&self) -> Result<(), ArkSerializationError> {
+                self.0.check()
+            }
+        }
+
+        impl CanonicalDeserialize for $point {
+            fn deserialize_with_mode<R: Read>(
+                reader: R,
+                compress: ArkCompress,
+                validate: ArkValidate,
+            ) -> Result<Self, ArkSerializationError> {
+                deserialize_point(reader, compress, validate).map(Self)
+            }
+        }
+
+        impl DoryDeserialize for $point {
+            fn deserialize_with_mode<R: Read>(
+                reader: R,
+                compress: Compress,
+                _validate: Validate,
+            ) -> Result<Self, SerializationError> {
+                let compress = match compress {
+                    Compress::Yes => ArkCompress::Yes,
+                    Compress::No => ArkCompress::No,
+                };
+                // Dory's point decoder has always checked subgroup membership.
+                <Self as CanonicalDeserialize>::deserialize_with_mode(
+                    reader,
+                    compress,
+                    ArkValidate::Yes,
+                )
+                .map_err(|e| SerializationError::InvalidData(format!("{e}")))
+            }
+        }
+    };
+}
+
+impl_point_deserialize!(ArkG1);
+impl_point_deserialize!(ArkG2);
+
 impl Valid for ArkG1 {
     fn check(&self) -> Result<(), SerializationError> {
         self.0
@@ -106,29 +174,6 @@ impl DorySerialize for ArkG1 {
     }
 }
 
-impl DoryDeserialize for ArkG1 {
-    fn deserialize_with_mode<R: Read>(
-        reader: R,
-        compress: Compress,
-        validate: Validate,
-    ) -> Result<Self, SerializationError> {
-        let inner = match compress {
-            Compress::Yes => super::engine::G1Projective::deserialize_compressed(reader)
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => super::engine::G1Projective::deserialize_uncompressed(reader)
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-        };
-
-        if matches!(validate, Validate::Yes) {
-            inner
-                .check()
-                .map_err(|e| SerializationError::InvalidData(format!("{e:?}")))?;
-        }
-
-        Ok(ArkG1(inner))
-    }
-}
-
 impl Valid for ArkG2 {
     fn check(&self) -> Result<(), SerializationError> {
         self.0
@@ -160,29 +205,6 @@ impl DorySerialize for ArkG2 {
             Compress::Yes => self.0.compressed_size(),
             Compress::No => self.0.uncompressed_size(),
         }
-    }
-}
-
-impl DoryDeserialize for ArkG2 {
-    fn deserialize_with_mode<R: Read>(
-        reader: R,
-        compress: Compress,
-        validate: Validate,
-    ) -> Result<Self, SerializationError> {
-        let inner = match compress {
-            Compress::Yes => super::engine::G2Projective::deserialize_compressed(reader)
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => super::engine::G2Projective::deserialize_uncompressed(reader)
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-        };
-
-        if matches!(validate, Validate::Yes) {
-            inner
-                .check()
-                .map_err(|e| SerializationError::InvalidData(format!("{e:?}")))?;
-        }
-
-        Ok(ArkG2(inner))
     }
 }
 
@@ -285,7 +307,12 @@ mod opt_serde {
 
     macro_rules! impl_serde {
         ($ty:ty, [$($field:ident),+]) => {
-            impl Valid for $ty { fn check(&self) -> Result<(), SerializationError> { Ok(()) } }
+            impl Valid for $ty {
+                fn check(&self) -> Result<(), SerializationError> {
+                    $(Valid::check(&self.$field)?;)+
+                    Ok(())
+                }
+            }
             impl Ser for $ty {
                 fn serialize_with_mode<W: Write>(&self, mut w: W, c: Compress) -> Result<(), SerializationError> {
                     $(Ser::serialize_with_mode(&self.$field, &mut w, c)?;)+
@@ -304,7 +331,10 @@ mod opt_serde {
     }
 
     use super::{ArkFr, ArkG1, ArkG2, ArkGT};
-    use crate::messages::{ScalarProductMessage, ScalarProductProof};
+    use crate::messages::{
+        FirstReduceMessage, ScalarProductMessage, ScalarProductProof, SecondReduceMessage,
+        VMVMessage,
+    };
     #[cfg(feature = "zk")]
     use crate::messages::{Sigma1Proof, Sigma2Proof};
 
@@ -312,12 +342,33 @@ mod opt_serde {
     impl_serde!(Sigma1Proof<ArkG1, ArkG2, ArkFr>, [a1, a2, z1, z2, z3]);
     #[cfg(feature = "zk")]
     impl_serde!(Sigma2Proof<ArkFr, ArkGT>, [a, z1, z2]);
+    impl_serde!(VMVMessage<ArkG1, ArkGT>, [c, d2, e1]);
+    impl_serde!(
+        FirstReduceMessage<ArkG1, ArkG2, ArkGT>,
+        [d1_left, d1_right, d2_left, d2_right, e1_beta, e2_beta]
+    );
+    impl_serde!(
+        SecondReduceMessage<ArkG1, ArkG2, ArkGT>,
+        [c_plus, c_minus, e1_plus, e1_minus, e2_plus, e2_minus]
+    );
     impl_serde!(ScalarProductMessage<ArkG1, ArkG2>, [e1, e2]);
     impl_serde!(ScalarProductProof<ArkG1, ArkG2, ArkFr, ArkGT>, [p1, p2, q, r, e1, e2, r1, r2, r3]);
 }
 
 impl ArkValid for ArkDoryProof {
     fn check(&self) -> Result<(), ArkSerializationError> {
+        ArkValid::check(&self.vmv_message)?;
+        ArkValid::check(&self.first_messages)?;
+        ArkValid::check(&self.second_messages)?;
+        ArkValid::check(&self.final_message)?;
+        #[cfg(feature = "zk")]
+        {
+            ArkValid::check(&self.e2)?;
+            ArkValid::check(&self.y_com)?;
+            ArkValid::check(&self.sigma1_proof)?;
+            ArkValid::check(&self.sigma2_proof)?;
+            ArkValid::check(&self.scalar_product_proof)?;
+        }
         Ok(())
     }
 }
@@ -328,33 +379,17 @@ impl CanonicalSerialize for ArkDoryProof {
         mut writer: W,
         compress: ArkCompress,
     ) -> Result<(), ArkSerializationError> {
-        // Serialize VMV message
-        CanonicalSerialize::serialize_with_mode(&self.vmv_message.c, &mut writer, compress)?;
-        CanonicalSerialize::serialize_with_mode(&self.vmv_message.d2, &mut writer, compress)?;
-        CanonicalSerialize::serialize_with_mode(&self.vmv_message.e1, &mut writer, compress)?;
+        CanonicalSerialize::serialize_with_mode(&self.vmv_message, &mut writer, compress)?;
 
-        // Serialize number of rounds
         let num_rounds = self.first_messages.len() as u32;
         CanonicalSerialize::serialize_with_mode(&num_rounds, &mut writer, compress)?;
 
-        // Serialize first messages
-        for msg in &self.first_messages {
-            CanonicalSerialize::serialize_with_mode(&msg.d1_left, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.d1_right, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.d2_left, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.d2_right, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.e1_beta, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.e2_beta, &mut writer, compress)?;
+        // Both round vectors use the same length prefix.
+        for message in &self.first_messages {
+            CanonicalSerialize::serialize_with_mode(message, &mut writer, compress)?;
         }
-
-        // Serialize second messages
-        for msg in &self.second_messages {
-            CanonicalSerialize::serialize_with_mode(&msg.c_plus, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.c_minus, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.e1_plus, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.e1_minus, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.e2_plus, &mut writer, compress)?;
-            CanonicalSerialize::serialize_with_mode(&msg.e2_minus, &mut writer, compress)?;
+        for message in &self.second_messages {
+            CanonicalSerialize::serialize_with_mode(message, &mut writer, compress)?;
         }
 
         // Serialize final message (present in transparent proofs only)
@@ -377,34 +412,13 @@ impl CanonicalSerialize for ArkDoryProof {
     }
 
     fn serialized_size(&self, compress: ArkCompress) -> usize {
-        let mut size = 0;
-
-        // VMV message
-        size += CanonicalSerialize::serialized_size(&self.vmv_message.c, compress);
-        size += CanonicalSerialize::serialized_size(&self.vmv_message.d2, compress);
-        size += CanonicalSerialize::serialized_size(&self.vmv_message.e1, compress);
-
-        // Number of rounds
-        size += 4; // u32
-
-        // First messages
-        for msg in &self.first_messages {
-            size += CanonicalSerialize::serialized_size(&msg.d1_left, compress);
-            size += CanonicalSerialize::serialized_size(&msg.d1_right, compress);
-            size += CanonicalSerialize::serialized_size(&msg.d2_left, compress);
-            size += CanonicalSerialize::serialized_size(&msg.d2_right, compress);
-            size += CanonicalSerialize::serialized_size(&msg.e1_beta, compress);
-            size += CanonicalSerialize::serialized_size(&msg.e2_beta, compress);
+        let mut size = CanonicalSerialize::serialized_size(&self.vmv_message, compress);
+        size += 4; // u32 round count
+        for message in &self.first_messages {
+            size += CanonicalSerialize::serialized_size(message, compress);
         }
-
-        // Second messages
-        for msg in &self.second_messages {
-            size += CanonicalSerialize::serialized_size(&msg.c_plus, compress);
-            size += CanonicalSerialize::serialized_size(&msg.c_minus, compress);
-            size += CanonicalSerialize::serialized_size(&msg.e1_plus, compress);
-            size += CanonicalSerialize::serialized_size(&msg.e1_minus, compress);
-            size += CanonicalSerialize::serialized_size(&msg.e2_plus, compress);
-            size += CanonicalSerialize::serialized_size(&msg.e2_minus, compress);
+        for message in &self.second_messages {
+            size += CanonicalSerialize::serialized_size(message, compress);
         }
 
         // Final message (present in transparent proofs only)
@@ -432,65 +446,33 @@ impl CanonicalDeserialize for ArkDoryProof {
         compress: ArkCompress,
         validate: ArkValidate,
     ) -> Result<Self, ArkSerializationError> {
-        // Deserialize VMV message
-        let c = CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-        let d2 = CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-        let e1 = CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-        let vmv_message = VMVMessage { c, d2, e1 };
+        let vmv_message =
+            CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
 
-        // Deserialize number of rounds
         let num_rounds =
-            <u32 as CanonicalDeserialize>::deserialize_with_mode(&mut reader, compress, validate)?
-                as usize;
+            <u32 as CanonicalDeserialize>::deserialize_with_mode(&mut reader, compress, validate)?;
+        // The prover uses 2^rounds columns. Even on a 64-bit target, 64
+        // rounds cannot fit in an addressable polynomial.
+        if num_rounds >= u64::BITS {
+            return Err(ArkSerializationError::InvalidData);
+        }
+        let num_rounds = num_rounds as usize;
 
-        // Deserialize first messages
         let mut first_messages = Vec::with_capacity(num_rounds);
         for _ in 0..num_rounds {
-            let d1_left =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let d1_right =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let d2_left =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let d2_right =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let e1_beta =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let e2_beta =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            first_messages.push(FirstReduceMessage {
-                d1_left,
-                d1_right,
-                d2_left,
-                d2_right,
-                e1_beta,
-                e2_beta,
-            });
+            first_messages.push(CanonicalDeserialize::deserialize_with_mode(
+                &mut reader,
+                compress,
+                validate,
+            )?);
         }
-
-        // Deserialize second messages
         let mut second_messages = Vec::with_capacity(num_rounds);
         for _ in 0..num_rounds {
-            let c_plus =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let c_minus =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let e1_plus =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let e1_minus =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let e2_plus =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            let e2_minus =
-                CanonicalDeserialize::deserialize_with_mode(&mut reader, compress, validate)?;
-            second_messages.push(SecondReduceMessage {
-                c_plus,
-                c_minus,
-                e1_plus,
-                e1_minus,
-                e2_plus,
-                e2_minus,
-            });
+            second_messages.push(CanonicalDeserialize::deserialize_with_mode(
+                &mut reader,
+                compress,
+                validate,
+            )?);
         }
 
         // Deserialize final message (present in transparent proofs only)

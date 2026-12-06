@@ -46,10 +46,11 @@ impl Field for ArkFr {
     }
 
     fn from_i64(val: i64) -> Self {
+        let magnitude = Fr::from(val.unsigned_abs());
         if val >= 0 {
-            ArkFr(Fr::from(val as u64))
+            ArkFr(magnitude)
         } else {
-            ArkFr(-Fr::from((-val) as u64))
+            ArkFr(-magnitude)
         }
     }
 }

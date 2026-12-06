@@ -4,7 +4,8 @@ arkworks_curve!(
     ark_bls12_381,
     Bls12_381,
     BLS12_381,
-    "The BLS12-381 pairing curve."
+    "The BLS12-381 pairing curve.",
+    false
 );
 
 macro_rules! curve_pairing {

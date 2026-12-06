@@ -6,7 +6,7 @@
 
 // Each invocation configures the same routines with concrete arkworks types.
 macro_rules! arkworks_curve {
-    ($engine:ident, $ark_pairing:ident, $curve:ident, $curve_doc:literal) => {
+    ($engine:ident, $ark_pairing:ident, $curve:ident, $curve_doc:literal, $check_point_encoding:literal) => {
         use engine::$ark_pairing as Engine;
         use $curve as Curve;
         use $engine as engine;
@@ -14,6 +14,8 @@ macro_rules! arkworks_curve {
         #[doc = $curve_doc]
         #[derive(Default, Clone, Debug)]
         pub struct $curve;
+
+        const CHECK_POINT_ENCODING: bool = $check_point_encoding;
     };
 }
 
@@ -34,7 +36,7 @@ macro_rules! reexport_curve {
 }
 
 #[cfg(feature = "bn254")]
-arkworks_curve!(ark_bn254, Bn254, BN254, "The BN254 pairing curve.");
+arkworks_curve!(ark_bn254, Bn254, BN254, "The BN254 pairing curve.", true);
 
 #[cfg(feature = "bn254")]
 macro_rules! curve_pairing {

@@ -10,6 +10,14 @@ use crate::backend::{ArkFr, ArkG1, ArkG2, ArkGT, G1Routines, G2Routines};
 use crate::Curve;
 use dory_pcs::primitives::arithmetic::{DoryRoutines, Field, Group, PairingCurve};
 
+#[test]
+fn from_i64_handles_signed_boundaries() {
+    assert_eq!(ArkFr::from_i64(i64::MIN), -ArkFr::from_u64(1 << 63));
+    assert_eq!(ArkFr::from_i64(-1), -ArkFr::one());
+    assert_eq!(ArkFr::from_i64(0), ArkFr::zero());
+    assert_eq!(ArkFr::from_i64(i64::MAX), ArkFr::from_u64((1 << 63) - 1));
+}
+
 fn naive_msm<G: Group>(bases: &[G], scalars: &[G::Scalar]) -> G {
     bases
         .iter()

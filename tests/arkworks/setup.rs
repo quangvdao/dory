@@ -59,6 +59,9 @@ fn test_setup_consistency() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_setup_disk_persistence() {
+    if !super::in_isolated_test(concat!(module_path!(), "::test_setup_disk_persistence")) {
+        return;
+    }
     use crate::Curve;
     use dory_pcs::setup::{load_setup, save_setup};
 
@@ -91,6 +94,9 @@ fn test_setup_disk_persistence() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_setup_function_uses_disk() {
+    if !super::in_isolated_test(concat!(module_path!(), "::test_setup_function_uses_disk")) {
+        return;
+    }
     use crate::Curve;
     use dory_pcs::{generate_urs, setup};
 
@@ -145,50 +151,17 @@ fn test_arkworks_setup_canonical_serialization() {
 #[test]
 #[cfg(feature = "disk-persistence")]
 fn test_arkworks_setup_new_from_urs() {
+    if !super::in_isolated_test(concat!(
+        module_path!(),
+        "::test_arkworks_setup_new_from_urs"
+    )) {
+        return;
+    }
     use crate::backend::ArkworksProverSetup;
     use crate::Curve;
     use dory_pcs::generate_urs;
 
     let max_log_n = 14;
-
-    // Clean up any existing cache file first
-    let cache_directory = {
-        // Check for Windows first (LOCALAPPDATA is Windows-specific)
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            Some(std::path::PathBuf::from(local_app_data))
-        } else if let Ok(home) = std::env::var("HOME") {
-            let mut path = std::path::PathBuf::from(&home);
-
-            // Check if Library/Caches exists (macOS indicator)
-            let macos_cache = {
-                let mut test_path = std::path::PathBuf::from(&home);
-                test_path.push("Library");
-                test_path.push("Caches");
-                test_path.exists()
-            };
-
-            if macos_cache {
-                path.push("Library");
-                path.push("Caches");
-            } else {
-                // Linux and other Unix-like systems
-                path.push(".cache");
-            }
-            Some(path)
-        } else {
-            None
-        }
-    };
-
-    let cache_file = cache_directory.map(|mut path| {
-        path.push("dory");
-        path.push(format!("dory_{max_log_n}.urs"));
-        path
-    });
-
-    if let Some(cache_file) = cache_file {
-        let _ = std::fs::remove_file(&cache_file);
-    }
 
     let (prover1, _) = generate_urs::<Curve>(max_log_n);
 

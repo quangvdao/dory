@@ -16,6 +16,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `backends` features still enable BN254. Use `prepared-cache` to enable
   caching for the selected curves.
 
+### Security
+
+- Checked arkworks proof collection decoding now validates subgroup membership
+  throughout each proof, including nested zero-knowledge messages, on BN254 and
+  BLS12-381. The proof decoder also bounds the round count before allocating
+  memory for round messages.
+- Checked BN254 point decoding rejects nonzero coordinates on points at infinity
+  and incorrect sign flags on uncompressed finite points. The encoder emits
+  the same bytes as before.
+
+### Fixed
+
+- Arkworks scalar conversion accepts `i64::MIN` on BN254 and BLS12-381.
+
 ## [0.5.0] - 2026-11-02
 
 ### Fixed

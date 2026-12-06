@@ -172,27 +172,36 @@ fn foreign_cache_falls_back() {
 #[cfg(feature = "prepared-cache")]
 #[test]
 fn cache_hit_matches_naive_pairing() {
-    let _guard = lock_cache();
-    let n = 16;
-    let (cached_g1, cached_g2) = random_points(n);
-    let cache = cache_of(&cached_g1, &cached_g2);
-
-    for k in [1, n / 2, n] {
-        let (ps, qs) = random_points(k);
-        let (setup_g1, setup_g2) = (&cached_g1[..k], &cached_g2[..k]);
-        assert!(cache.g1_prepared_for(setup_g1).is_some(), "k={k}");
-        assert!(cache.g2_prepared_for(setup_g2).is_some(), "k={k}");
-        assert_eq!(
-            Curve::multi_pair_g2_setup(&ps, setup_g2),
-            pair_naive(&ps, setup_g2),
-            "g2 k={k}"
-        );
-        assert_eq!(
-            Curve::multi_pair_g1_setup(setup_g1, &qs),
-            pair_naive(setup_g1, &qs),
-            "g1 k={k}"
-        );
+    if !super::in_isolated_test(concat!(module_path!(), "::cache_hit_matches_naive_pairing")) {
+        return;
     }
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(4)
+        .build()
+        .unwrap()
+        .install(|| {
+            let n = 65;
+            let (cached_g1, cached_g2) = random_points(n);
+            let cache = cache_of(&cached_g1, &cached_g2);
+
+            // With four workers, 65 pairs span two full chunks and a tail.
+            for k in [1, 8, 16, n] {
+                let (ps, qs) = random_points(k);
+                let (setup_g1, setup_g2) = (&cached_g1[..k], &cached_g2[..k]);
+                assert!(cache.g1_prepared_for(setup_g1).is_some(), "k={k}");
+                assert!(cache.g2_prepared_for(setup_g2).is_some(), "k={k}");
+                assert_eq!(
+                    Curve::multi_pair_g2_setup(&ps, setup_g2),
+                    pair_naive(&ps, setup_g2),
+                    "g2 k={k}"
+                );
+                assert_eq!(
+                    Curve::multi_pair_g1_setup(setup_g1, &qs),
+                    pair_naive(setup_g1, &qs),
+                    "g1 k={k}"
+                );
+            }
+        });
 }
 
 /// Points drawn from the cached set but not as a prefix (an offset slice, or
