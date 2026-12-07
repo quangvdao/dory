@@ -9,7 +9,7 @@ use dory_pcs::backends::arkworks::BN254 as Curve;
 mod arkworks;
 
 #[test]
-fn checked_bn254_point_decoders_reject_noncanonical_encodings() {
+fn bn254_point_decoders_reject_noncanonical_encodings() {
     use ark_serialize::{
         CanonicalDeserialize, CanonicalSerialize, Compress, SerializationError, Validate,
     };

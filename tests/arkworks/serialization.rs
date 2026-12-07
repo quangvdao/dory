@@ -211,77 +211,123 @@ fn target_group_decoders_honor_validation_mode() {
 fn assert_setup_validation_modes<T: CanonicalDeserialize + CanonicalSerialize>(
     value: &T,
     encodings: &[Compress],
+    field: &str,
 ) {
     for &compress in encodings {
         let mut bytes = Vec::new();
         value.serialize_with_mode(&mut bytes, compress).unwrap();
-        assert!(T::deserialize_with_mode(&bytes[..], compress, Validate::No).is_ok());
-        assert!(matches!(
-            T::deserialize_with_mode(&bytes[..], compress, Validate::Yes),
-            Err(SerializationError::InvalidData)
-        ));
+        let context = std::any::type_name::<T>();
+        let encoding = match compress {
+            Compress::Yes => "compressed",
+            Compress::No => "uncompressed",
+        };
+        assert!(
+            T::deserialize_with_mode(&bytes[..], compress, Validate::No).is_ok(),
+            "unchecked {context} rejected {field} in {encoding} data"
+        );
+        assert!(
+            matches!(
+                T::deserialize_with_mode(&bytes[..], compress, Validate::Yes),
+                Err(SerializationError::InvalidData)
+            ),
+            "checked {context} did not report invalid {field} in {encoding} data"
+        );
     }
 }
 
-fn assert_setup_collections_reject<T>(setup: T, encodings: &[Compress])
+fn assert_setup_collections_reject<T>(setup: T, encodings: &[Compress], field: &str)
 where
     T: CanonicalDeserialize + CanonicalSerialize + Clone,
 {
-    assert!(matches!(
-        setup.check(),
-        Err(SerializationError::InvalidData)
-    ));
-    assert_setup_validation_modes(&setup, encodings);
-    assert_setup_validation_modes(&vec![setup.clone()], encodings);
-    assert_setup_validation_modes(&VecDeque::from([setup.clone()]), encodings);
-    assert_setup_validation_modes(&LinkedList::from([setup.clone()]), encodings);
-    assert_setup_validation_modes(&[setup], encodings);
+    assert!(
+        matches!(setup.check(), Err(SerializationError::InvalidData)),
+        "setup validity check did not report invalid data for {field}"
+    );
+    assert_setup_validation_modes(&setup, encodings, field);
+    assert_setup_validation_modes(&vec![setup.clone()], encodings, field);
+    assert_setup_validation_modes(&VecDeque::from([setup.clone()]), encodings, field);
+    assert_setup_validation_modes(&LinkedList::from([setup.clone()]), encodings, field);
+    assert_setup_validation_modes(&[setup], encodings, field);
+}
+
+type SetupField<S, G> = (&'static str, fn(&mut S) -> &mut G);
+
+fn assert_setup_fields_reject<S, G>(
+    valid: &S,
+    fields: &[SetupField<S, G>],
+    invalid_points: impl IntoIterator<Item = (G, &'static [Compress])>,
+) where
+    S: CanonicalDeserialize + CanonicalSerialize + Clone,
+    G: Copy,
+{
+    for (point, encodings) in invalid_points {
+        for &(name, field) in fields {
+            let mut setup = valid.clone();
+            *field(&mut setup) = point;
+            assert_setup_collections_reject(setup, encodings, name);
+        }
+    }
 }
 
 #[test]
 fn checked_prover_setup_collections_validate_group_fields() {
     let valid = ArkworksProverSetup(test_setup(2));
 
-    for (point, encodings) in invalid_g1_inputs() {
-        let mut setup = valid.clone();
-        setup.0.h1 = point;
-        assert_setup_collections_reject(setup, encodings);
-    }
-
-    let mut setup = valid.clone();
-    setup.0.h2 = out_of_subgroup_g2();
-    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
-
-    let mut setup = valid.clone();
-    setup.0.h2 = off_curve_g2();
-    assert_setup_collections_reject(setup, &[Compress::No]);
-
-    let mut setup = valid;
-    setup.0.ht = out_of_subgroup_gt();
-    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
+    assert_setup_fields_reject(
+        &valid,
+        &[
+            ("g1_vec[0]", |s| &mut s.0.g1_vec[0]),
+            ("h1", |s| &mut s.0.h1),
+        ],
+        invalid_g1_inputs(),
+    );
+    assert_setup_fields_reject(
+        &valid,
+        &[
+            ("g2_vec[0]", |s| &mut s.0.g2_vec[0]),
+            ("h2", |s| &mut s.0.h2),
+        ],
+        [
+            (out_of_subgroup_g2(), BOTH_ENCODINGS),
+            (off_curve_g2(), &[Compress::No]),
+        ],
+    );
+    assert_setup_fields_reject(
+        &valid,
+        &[("ht", |s| &mut s.0.ht)],
+        [(out_of_subgroup_gt(), BOTH_ENCODINGS)],
+    );
 }
 
 #[test]
 fn checked_verifier_setup_collections_validate_group_fields() {
     let valid = ArkworksVerifierSetup(test_setup(2).to_verifier_setup());
 
-    for (point, encodings) in invalid_g1_inputs() {
-        let mut setup = valid.clone();
-        setup.0.h1 = point;
-        assert_setup_collections_reject(setup, encodings);
-    }
-
-    let mut setup = valid.clone();
-    setup.0.h2 = out_of_subgroup_g2();
-    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
-
-    let mut setup = valid.clone();
-    setup.0.h2 = off_curve_g2();
-    assert_setup_collections_reject(setup, &[Compress::No]);
-
-    let mut setup = valid;
-    setup.0.chi[0] = out_of_subgroup_gt();
-    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
+    assert_setup_fields_reject(
+        &valid,
+        &[("g1_0", |s| &mut s.0.g1_0), ("h1", |s| &mut s.0.h1)],
+        invalid_g1_inputs(),
+    );
+    assert_setup_fields_reject(
+        &valid,
+        &[("g2_0", |s| &mut s.0.g2_0), ("h2", |s| &mut s.0.h2)],
+        [
+            (out_of_subgroup_g2(), BOTH_ENCODINGS),
+            (off_curve_g2(), &[Compress::No]),
+        ],
+    );
+    assert_setup_fields_reject(
+        &valid,
+        &[
+            ("delta_1l[0]", |s| &mut s.0.delta_1l[0]),
+            ("delta_1r[0]", |s| &mut s.0.delta_1r[0]),
+            ("delta_2l[0]", |s| &mut s.0.delta_2l[0]),
+            ("delta_2r[0]", |s| &mut s.0.delta_2r[0]),
+            ("chi[0]", |s| &mut s.0.chi[0]),
+            ("ht", |s| &mut s.0.ht),
+        ],
+        [(out_of_subgroup_gt(), BOTH_ENCODINGS)],
+    );
 }
 
 fn assert_proof_rejects(valid: &ArkDoryProof, invalid: ArkDoryProof, encodings: &[Compress]) {
