@@ -1,10 +1,8 @@
 // Manual implementations of Dory serialization traits for arkworks wrapper types
 
-use super::Engine;
 use super::{ArkFr, ArkG1, ArkG2, ArkGT};
 use crate::primitives::serialization::{Compress, SerializationError, Valid, Validate};
 use crate::primitives::{DoryDeserialize, DorySerialize};
-use ark_ec::pairing::PairingOutput;
 use ark_serialize::{
     CanonicalDeserialize, CanonicalSerialize, Compress as ArkCompress,
     SerializationError as ArkSerializationError, Valid as ArkValid, Validate as ArkValidate,
@@ -101,43 +99,71 @@ fn deserialize_point<T: CanonicalDeserialize + CanonicalSerialize + Default>(
     Ok(point)
 }
 
+fn deserialize_dory_group<T: CanonicalDeserialize>(
+    reader: impl Read,
+    compress: Compress,
+    validate: Validate,
+) -> Result<T, SerializationError> {
+    let compress = match compress {
+        Compress::Yes => ArkCompress::Yes,
+        Compress::No => ArkCompress::No,
+    };
+    let validate = match validate {
+        Validate::Yes => ArkValidate::Yes,
+        Validate::No => ArkValidate::No,
+    };
+    T::deserialize_with_mode(reader, compress, validate)
+        .map_err(|e| SerializationError::InvalidData(format!("{e}")))
+}
+
 #[cfg(test)]
 mod point_decoder_tests {
     use super::*;
 
-    #[derive(Default, CanonicalSerialize)]
-    struct UnvalidatedPoint(u8);
+    const ON_CURVE: u8 = 1;
+    const PASSES_SUBGROUP_TEST: u8 = 2;
 
-    impl ArkValid for UnvalidatedPoint {
+    #[derive(Default, CanonicalSerialize)]
+    struct MockPoint(u8);
+
+    impl ArkValid for MockPoint {
         fn check(&self) -> Result<(), ArkSerializationError> {
-            Err(ArkSerializationError::InvalidData)
+            if self.0 == ON_CURVE | PASSES_SUBGROUP_TEST {
+                Ok(())
+            } else {
+                Err(ArkSerializationError::InvalidData)
+            }
         }
     }
 
-    impl CanonicalDeserialize for UnvalidatedPoint {
+    impl CanonicalDeserialize for MockPoint {
         fn deserialize_with_mode<R: Read>(
             reader: R,
             compress: ArkCompress,
             validate: ArkValidate,
         ) -> Result<Self, ArkSerializationError> {
-            // Model a decoder that parses the representation but does not
-            // perform the full group check, even when asked to validate.
-            <u8 as CanonicalDeserialize>::deserialize_with_mode(reader, compress, validate)
-                .map(Self)
+            // Model a decoder whose subgroup test assumes curve membership.
+            let flags =
+                <u8 as CanonicalDeserialize>::deserialize_with_mode(reader, compress, validate)?;
+            if matches!(validate, ArkValidate::Yes) && flags & PASSES_SUBGROUP_TEST == 0 {
+                return Err(ArkSerializationError::InvalidData);
+            }
+            Ok(Self(flags))
         }
     }
 
     #[test]
     fn checked_decoder_runs_full_validation_after_parsing() {
         for compress in [ArkCompress::Yes, ArkCompress::No] {
-            let bytes = &[0u8][..];
-            assert!(
-                deserialize_point::<UnvalidatedPoint>(bytes, compress, ArkValidate::No).is_ok()
-            );
+            let bytes = &[PASSES_SUBGROUP_TEST][..];
+            assert!(MockPoint::deserialize_with_mode(bytes, compress, ArkValidate::Yes).is_ok());
+            assert!(deserialize_point::<MockPoint>(bytes, compress, ArkValidate::No).is_ok());
             assert!(matches!(
-                deserialize_point::<UnvalidatedPoint>(bytes, compress, ArkValidate::Yes),
+                deserialize_point::<MockPoint>(bytes, compress, ArkValidate::Yes),
                 Err(ArkSerializationError::InvalidData)
             ));
+            let bytes = &[ON_CURVE | PASSES_SUBGROUP_TEST][..];
+            assert!(deserialize_point::<MockPoint>(bytes, compress, ArkValidate::Yes).is_ok());
         }
     }
 }
@@ -166,16 +192,7 @@ macro_rules! impl_point_deserialize {
                 compress: Compress,
                 validate: Validate,
             ) -> Result<Self, SerializationError> {
-                let compress = match compress {
-                    Compress::Yes => ArkCompress::Yes,
-                    Compress::No => ArkCompress::No,
-                };
-                let validate = match validate {
-                    Validate::Yes => ArkValidate::Yes,
-                    Validate::No => ArkValidate::No,
-                };
-                <Self as CanonicalDeserialize>::deserialize_with_mode(reader, compress, validate)
-                    .map_err(|e| SerializationError::InvalidData(format!("{e}")))
+                deserialize_dory_group(reader, compress, validate)
             }
         }
     };
@@ -292,20 +309,7 @@ impl DoryDeserialize for ArkGT {
         compress: Compress,
         validate: Validate,
     ) -> Result<Self, SerializationError> {
-        let inner = match compress {
-            Compress::Yes => PairingOutput::<Engine>::deserialize_compressed(reader)
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-            Compress::No => PairingOutput::<Engine>::deserialize_uncompressed(reader)
-                .map_err(|e| SerializationError::InvalidData(format!("{e}")))?,
-        };
-
-        if matches!(validate, Validate::Yes) {
-            inner
-                .check()
-                .map_err(|e| SerializationError::InvalidData(format!("{e:?}")))?;
-        }
-
-        Ok(ArkGT(inner))
+        deserialize_dory_group(reader, compress, validate)
     }
 }
 
@@ -556,7 +560,12 @@ use super::{ArkworksProverSetup, ArkworksVerifierSetup};
 
 impl ArkValid for ArkworksProverSetup {
     fn check(&self) -> Result<(), ArkSerializationError> {
-        Ok(())
+        let setup = &self.0;
+        ArkValid::check(&setup.g1_vec)?;
+        ArkValid::check(&setup.g2_vec)?;
+        ArkValid::check(&setup.h1)?;
+        ArkValid::check(&setup.h2)?;
+        ArkValid::check(&setup.ht)
     }
 }
 
@@ -610,7 +619,17 @@ impl CanonicalDeserialize for ArkworksProverSetup {
 
 impl ArkValid for ArkworksVerifierSetup {
     fn check(&self) -> Result<(), ArkSerializationError> {
-        Ok(())
+        let setup = &self.0;
+        ArkValid::check(&setup.delta_1l)?;
+        ArkValid::check(&setup.delta_1r)?;
+        ArkValid::check(&setup.delta_2l)?;
+        ArkValid::check(&setup.delta_2r)?;
+        ArkValid::check(&setup.chi)?;
+        ArkValid::check(&setup.g1_0)?;
+        ArkValid::check(&setup.g2_0)?;
+        ArkValid::check(&setup.h1)?;
+        ArkValid::check(&setup.h2)?;
+        ArkValid::check(&setup.ht)
     }
 }
 

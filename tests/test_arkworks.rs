@@ -45,16 +45,21 @@ fn checked_bn254_point_decoders_reject_noncanonical_encodings() {
             point
         );
         change(&mut bytes);
-        assert!(matches!(
-            <P as CanonicalDeserialize>::deserialize_with_mode(&bytes[..], compress, Validate::Yes),
-            Err(SerializationError::InvalidData)
-        ));
-        assert!(<P as DoryDeserialize>::deserialize_with_mode(
-            &bytes[..],
-            dory_compress,
-            DoryValidate::Yes
-        )
-        .is_err());
+        for (validate, dory_validate) in [
+            (Validate::Yes, DoryValidate::Yes),
+            (Validate::No, DoryValidate::No),
+        ] {
+            assert!(matches!(
+                <P as CanonicalDeserialize>::deserialize_with_mode(&bytes[..], compress, validate),
+                Err(SerializationError::InvalidData)
+            ));
+            assert!(<P as DoryDeserialize>::deserialize_with_mode(
+                &bytes[..],
+                dory_compress,
+                dory_validate,
+            )
+            .is_err());
+        }
     }
 
     for (compress, dory_compress) in [

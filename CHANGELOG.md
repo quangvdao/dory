@@ -18,15 +18,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- On BN254 and BLS12-381, checked arkworks decoding validates that G1 and G2
-  points lie on the curve and belong to the prime-order subgroup. This applies
-  to compressed and uncompressed points in standalone values, proofs, and
-  collections, including points in nested zero-knowledge messages. Checked
-  proof decoding also validates target-group membership, and the proof decoder
-  bounds the round count before allocating memory for round messages.
-- Checked BN254 point decoding rejects nonzero coordinates on points at infinity
-  and incorrect sign flags on uncompressed finite points. The encoder emits
-  the same bytes as before.
+- On BN254 and BLS12-381, checked arkworks decoding verifies that G1 and G2
+  points are on the curve and in their prime-order subgroups, and that GT
+  values are in the target subgroup. These checks cover compressed and
+  uncompressed values, including all group fields in proofs, nested
+  zero-knowledge messages, and prover and verifier setups, even when decoded
+  as elements of a checked collection.
+- The arkworks proof decoder bounds the round count before allocating memory
+  for round messages.
+- BN254 point decoding, checked or unchecked, rejects nonzero coordinates on
+  points at infinity and incorrect sign flags on uncompressed finite points.
+  The encoder emits the same bytes as before.
+
+### Changed
+
+- Unchecked Dory decoding now skips group validation for BN254 G1, G2, and GT
+  values, including those in unchecked setup decoding. BLS12-381 follows the
+  same rule. Use checked decoding for inputs that need group validation.
 
 ### Fixed
 

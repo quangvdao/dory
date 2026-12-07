@@ -1,13 +1,16 @@
 //! Proof serialization round-trip tests
 
 use super::*;
-use crate::backend::{ArkDoryProof, ArkG1, ArkG2, ArkGT};
+use crate::backend::{
+    ArkDoryProof, ArkG1, ArkG2, ArkGT, ArkworksProverSetup, ArkworksVerifierSetup,
+};
 use ark_ec::CurveConfig;
 use ark_serialize::{
     CanonicalDeserialize, CanonicalSerialize, Compress, SerializationError, Valid, Validate,
 };
 use dory_pcs::primitives::poly::Polynomial;
 use dory_pcs::{prove, verify, Transparent};
+use std::collections::{LinkedList, VecDeque};
 
 fn make_transparent_proof() -> (ArkDoryProof, crate::backend::ArkGT, Vec<ArkFr>) {
     let (setup, verifier_setup) = test_setup_pair(4);
@@ -129,6 +132,12 @@ where
         Compress::No => <P as CanonicalDeserialize>::deserialize_uncompressed(&point_bytes[..]),
     };
     assert!(matches!(decoded, Err(SerializationError::InvalidData)));
+    assert!(<P as CanonicalDeserialize>::deserialize_with_mode(
+        &point_bytes[..],
+        compress,
+        Validate::No,
+    )
+    .is_ok());
 
     let dory_decoded = match compress {
         Compress::Yes => <P as DoryDeserialize>::deserialize_compressed(&point_bytes[..]),
@@ -152,6 +161,12 @@ where
         Compress::Yes => DoryCompress::Yes,
         Compress::No => DoryCompress::No,
     };
+    assert!(<P as DoryDeserialize>::deserialize_with_mode(
+        &point_bytes[..],
+        dory_compress,
+        dory_pcs::primitives::serialization::Validate::No,
+    )
+    .is_ok());
     batch_bytes.clear();
     DorySerialize::serialize_with_mode(&batch, &mut batch_bytes, dory_compress).unwrap();
     assert!(match dory_compress {
@@ -178,6 +193,95 @@ fn checked_point_decoders_reject_points_outside_subgroup() {
             assert_point_rejects(g1, compress);
         }
     }
+}
+
+fn out_of_subgroup_gt() -> ArkGT {
+    ArkGT(ark_ec::pairing::PairingOutput(
+        crate::engine::Fq12::default(),
+    ))
+}
+
+#[test]
+fn target_group_decoders_honor_validation_mode() {
+    for &compress in BOTH_ENCODINGS {
+        assert_point_rejects(out_of_subgroup_gt(), compress);
+    }
+}
+
+fn assert_setup_validation_modes<T: CanonicalDeserialize + CanonicalSerialize>(
+    value: &T,
+    encodings: &[Compress],
+) {
+    for &compress in encodings {
+        let mut bytes = Vec::new();
+        value.serialize_with_mode(&mut bytes, compress).unwrap();
+        assert!(T::deserialize_with_mode(&bytes[..], compress, Validate::No).is_ok());
+        assert!(matches!(
+            T::deserialize_with_mode(&bytes[..], compress, Validate::Yes),
+            Err(SerializationError::InvalidData)
+        ));
+    }
+}
+
+fn assert_setup_collections_reject<T>(setup: T, encodings: &[Compress])
+where
+    T: CanonicalDeserialize + CanonicalSerialize + Clone,
+{
+    assert!(matches!(
+        setup.check(),
+        Err(SerializationError::InvalidData)
+    ));
+    assert_setup_validation_modes(&setup, encodings);
+    assert_setup_validation_modes(&vec![setup.clone()], encodings);
+    assert_setup_validation_modes(&VecDeque::from([setup.clone()]), encodings);
+    assert_setup_validation_modes(&LinkedList::from([setup.clone()]), encodings);
+    assert_setup_validation_modes(&[setup], encodings);
+}
+
+#[test]
+fn checked_prover_setup_collections_validate_group_fields() {
+    let valid = ArkworksProverSetup(test_setup(2));
+
+    for (point, encodings) in invalid_g1_inputs() {
+        let mut setup = valid.clone();
+        setup.0.h1 = point;
+        assert_setup_collections_reject(setup, encodings);
+    }
+
+    let mut setup = valid.clone();
+    setup.0.h2 = out_of_subgroup_g2();
+    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
+
+    let mut setup = valid.clone();
+    setup.0.h2 = off_curve_g2();
+    assert_setup_collections_reject(setup, &[Compress::No]);
+
+    let mut setup = valid;
+    setup.0.ht = out_of_subgroup_gt();
+    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
+}
+
+#[test]
+fn checked_verifier_setup_collections_validate_group_fields() {
+    let valid = ArkworksVerifierSetup(test_setup(2).to_verifier_setup());
+
+    for (point, encodings) in invalid_g1_inputs() {
+        let mut setup = valid.clone();
+        setup.0.h1 = point;
+        assert_setup_collections_reject(setup, encodings);
+    }
+
+    let mut setup = valid.clone();
+    setup.0.h2 = out_of_subgroup_g2();
+    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
+
+    let mut setup = valid.clone();
+    setup.0.h2 = off_curve_g2();
+    assert_setup_collections_reject(setup, &[Compress::No]);
+
+    let mut setup = valid;
+    setup.0.chi[0] = out_of_subgroup_gt();
+    assert_setup_collections_reject(setup, BOTH_ENCODINGS);
 }
 
 fn assert_proof_rejects(valid: &ArkDoryProof, invalid: ArkDoryProof, encodings: &[Compress]) {
@@ -227,9 +331,7 @@ fn checked_proof_collection_validates_transparent_messages() {
     let (proof, _, _) = make_transparent_proof();
     assert_collection_roundtrip(&proof);
 
-    let invalid_gt = ArkGT(ark_ec::pairing::PairingOutput(
-        crate::engine::Fq12::default(),
-    ));
+    let invalid_gt = out_of_subgroup_gt();
     let invalid_g2 = out_of_subgroup_g2();
 
     let mut invalid = proof.clone();
@@ -402,9 +504,7 @@ mod zk_roundtrip {
         let (proof, _, _) = make_zk_proof();
         assert_collection_roundtrip(&proof);
 
-        let invalid_gt = ArkGT(ark_ec::pairing::PairingOutput(
-            crate::engine::Fq12::default(),
-        ));
+        let invalid_gt = out_of_subgroup_gt();
         let invalid_g2 = out_of_subgroup_g2();
 
         let mut invalid = proof.clone();
