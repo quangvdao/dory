@@ -75,19 +75,33 @@ fn test_transparent_proof_roundtrip_uncompressed() {
 
 const BOTH_ENCODINGS: &[Compress] = &[Compress::Yes, Compress::No];
 
+/// Returns `(u^2 x, u^3 y)` for the generator `(x, y)` and `u = 2`.
+///
+/// The point lies on `y^2 = x^3 + u^6 b` instead of the real curve. With
+/// `a = 0` the group law never uses `b`, so a subgroup-only check accepts it,
+/// and only the curve-equation check rejects it.
 fn off_curve_g1() -> ArkG1 {
     use crate::engine::{Fq, G1Affine};
+    use ark_ec::AffineRepr;
 
-    let point = G1Affine::new_unchecked(Fq::default(), Fq::default());
+    let g = G1Affine::generator();
+    let u = Fq::from(2u64);
+    let point = G1Affine::new_unchecked(g.x * u * u, g.y * u * u * u);
     assert!(!point.is_on_curve());
+    assert!(point.is_in_correct_subgroup_assuming_on_curve());
     ArkG1(point.into())
 }
 
+/// The G2 analogue of [`off_curve_g1`], with `u = 2` in `Fq2`.
 fn off_curve_g2() -> ArkG2 {
     use crate::engine::{Fq2, G2Affine};
+    use ark_ec::AffineRepr;
 
-    let point = G2Affine::new_unchecked(Fq2::default(), Fq2::default());
+    let g = G2Affine::generator();
+    let u = Fq2::from(2u64);
+    let point = G2Affine::new_unchecked(g.x * u * u, g.y * u * u * u);
     assert!(!point.is_on_curve());
+    assert!(point.is_in_correct_subgroup_assuming_on_curve());
     ArkG2(point.into())
 }
 
